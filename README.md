@@ -251,9 +251,9 @@ pytest tests/ -q
 
 If you use this software in published work, please cite both the software and the method.
 
-**Software** — see `CITATION.cff`, or use the archived release DOI.
+**Software** – see `CITATION.cff`, or use the archived release DOI.
 
-**Method** — References for the accompanying papers:
+**Method** – References for the accompanying papers:
 
 - Psyrras, G., Tsavdaridis, K.D. and Lawson, R.M. (2026) ‘Enhanced Radial Stress Method for cellular beams in EN 1993-1-13 to account for elasto-plastic behaviour’, Journal of Constructional Steel Research, 239, p. 110221. Available at: https://doi.org/10.1016/J.JCSR.2025.110221.
 

@@ -19,7 +19,7 @@ only orchestrates them for the EL2 analysis and packages the result.
 """
 
 import time
-from typing import NamedTuple
+from typing import NamedTuple, Optional, Tuple
 
 import numpy as np
 
@@ -32,6 +32,8 @@ from .core_elliptical import (
     compute_elastic_stress,
     find_optimal_r,
     solve_elastic_limit,
+    point_coordinates,
+    perimeter_coordinates_360,
 )
 
 
@@ -47,11 +49,12 @@ class EL2EllipticalResult(NamedTuple):
     M_ed_EL2 : float
         Corresponding global moment at the centre-line (kNm).
     point_critical_Q2, point_critical_Q3 : int
-        Critical plane angle on the HMS quadrants (degrees).
+        Index of the critical perimeter point on the HMS quadrants (0-90).
     s_edge_max_Q2, s_edge_max_Q3 : float
         Peak edge stress on the HMS quadrants at the elastic limit (MPa).
     point_critical_Q1, point_critical_Q4 : int
-        Critical plane angle on the LMS quadrants at that shear (degrees).
+        Index of the critical perimeter point on the LMS quadrants at that
+        shear (0-90).
     pl_ratio_Q1, pl_ratio_Q4 : float
         Proportion of the LMS web already yielded at that shear (per cent).
     n_Q1, n_Q4 : float
@@ -64,6 +67,16 @@ class EL2EllipticalResult(NamedTuple):
         elastic limit without moment redistribution.
     s_edge_360 : numpy.ndarray
         Edge-stress distribution around the opening (MPa, clipped to +/- f_y).
+    a_b_ratio : float or None
+        Ratio of the horizontal to the vertical axis of the opening.
+    ellipse_type : str or None
+        ``'Horizontal'`` or ``'Vertical'``, according to which axis is longer.
+    coords_critical_Q1, coords_critical_Q2, coords_critical_Q3, coords_critical_Q4 : tuple of float or None
+        Coordinates ``(x, y)`` of the critical point in each quadrant, in mm
+        from the centre of the opening.
+    x_360, y_360 : numpy.ndarray or None
+        Perimeter coordinates matching ``s_edge_360`` index for index (mm from
+        the centre of the opening).
     """
 
     duration: float
@@ -83,6 +96,14 @@ class EL2EllipticalResult(NamedTuple):
     s_edge_max_Q4: float
     redistribution_required: bool
     s_edge_360: np.ndarray
+    a_b_ratio: Optional[float] = None
+    ellipse_type: Optional[str] = None
+    coords_critical_Q1: Optional[Tuple[float, float]] = None
+    coords_critical_Q2: Optional[Tuple[float, float]] = None
+    coords_critical_Q3: Optional[Tuple[float, float]] = None
+    coords_critical_Q4: Optional[Tuple[float, float]] = None
+    x_360: Optional[np.ndarray] = None
+    y_360: Optional[np.ndarray] = None
 
 
 def _solve_lms_plasticity(sector, Ved, N_T, props, n_expanded, n_values):
@@ -235,6 +256,8 @@ def run_mode_el2_elliptical(h, h_o, a_b_ratio, b_f, t_w, t_f, r, f_y, M_V_Ratio,
         -f_y, f_y,
     )
 
+    x_360, y_360 = perimeter_coordinates_360(props)
+
     duration = time.perf_counter() - start
 
     return EL2EllipticalResult(
@@ -255,6 +278,14 @@ def run_mode_el2_elliptical(h, h_o, a_b_ratio, b_f, t_w, t_f, r, f_y, M_V_Ratio,
         s_edge_max_Q4=s_edge_max_Q4,
         redistribution_required=redistribution_required,
         s_edge_360=s_edge_360,
+        a_b_ratio=a_b_ratio,
+        ellipse_type=props.ellipse_type,
+        coords_critical_Q1=point_coordinates(props, point_Q1, 1),
+        coords_critical_Q2=point_coordinates(props, point_Q2, 2),
+        coords_critical_Q3=point_coordinates(props, point_Q3, 3),
+        coords_critical_Q4=point_coordinates(props, point_Q4, 4),
+        x_360=x_360,
+        y_360=y_360,
     )
 
 

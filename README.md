@@ -16,6 +16,22 @@ This package implements that method as a small, dependency-light Python library 
 
 ---
 
+## What's new in v1.1.0
+
+Version 1.1.0 adds the workflow logic of the desktop application, so that the analyses can be chained as a design check would chain them. The `run_mode_*` functions keep their v1.0.0 signatures and results (apart from the fix below); the new outputs are extra fields at the end of the result tuples. On the command line, `el2`, `plcap` and `given-forces` now run the complete workflows by default.
+
+- **Complete workflows** (`enhanced_rsm.workflow`). New functions `run_elastic_limit`, `run_elastic_limit_hms`, `run_plastic_capacity` and `run_given_forces` run the algorithms in sequence and make the decisions between them (see [Complete workflows](#complete-workflows)). The `el2`, `plcap` and `given-forces` commands now use them; `--standalone` runs a single algorithm as before.
+- **HMS-limit mode for the plastic capacity.** If the LMS has already fully yielded at the HMS elastic limit, `run_mode_plcap(..., Ved_EL2=...)` continues with moment redistribution. It stops when the HMS starts to yield after redistribution (stop criterion `"Elastic Limit 2."`) and evaluates the redistributed stresses at the EL2 shear.
+- **Given forces beyond the capacity.** When the applied shear reaches the plastic capacity with redistribution, the plastic-capacity result is reported with a warning. When it equals the elastic limit, the EL1 result is reported.
+- **Tee resistance.** The plastic-capacity and given-forces results now include `M_T_Rd`, the Tee's reduced plastic bending resistance at the opening centre-line (kNm), and `redistribution_utilisation` (`DM_T / M_T_Rd`).
+- **Locations on elliptical openings.** The elliptical opening results now include the `(x, y)` coordinates of every critical point (`coords_*`), the perimeter coordinates `x_360` and `y_360`, `a_b_ratio` and `ellipse_type`.
+- **Elliptical openings from the command line** with `--ab`.
+- **Edge-stress plots.** `plot_edge_stress` draws a 2D plot for circular openings and a 3D stem plot for elliptical ones; `--plot` does the same from the command line (see [Plotting edge stresses](#plotting-edge-stresses)).
+- **Fix.** In the plastic-capacity analysis, the LMS critical plane is now always taken from the step that set the plastic capacity. Previously, a fallback could replace a critical plane at index 0 with the plane of peak edge stress.
+- **uv support** documented as an alternative to pip for installation and development.
+
+---
+
 ## Installation
 
 Requires Python 3.9 or later.
@@ -29,6 +45,22 @@ source .venv/bin/activate          # Windows: .venv\Scripts\activate
 
 pip install -r requirements.txt    # pinned versions, for reproducibility
 pip install -e .                   # installs the `enhanced-rsm` command
+```
+
+Alternatively, with [uv](https://docs.astral.sh/uv/), which does not require pip:
+
+```bash
+uv venv
+source .venv/bin/activate          # Windows: .venv\Scripts\activate
+
+uv pip install -r requirements.txt
+uv pip install -e .
+```
+
+To try the command without cloning or installing anything, uv can run it straight from GitHub:
+
+```bash
+uvx --from git+https://github.com/PsyrrasG/enhanced-radial-stress-method@v1.1.0 enhanced-rsm --help
 ```
 
 A `Dockerfile` is also provided if you want a fully reproducible environment:
@@ -95,6 +127,33 @@ Two of these correspond to response stages identified in the finite element stud
 
 Each mode exists in a circular and an elliptical form. They share the same orchestration and the same geometry-independent numerics, and differ only in how the opening is discretised — see [Elliptical openings](#elliptical-openings) below.
 
+### Complete workflows
+
+The four modes can be run on their own (`run_mode_*`), or chained as complete workflows. The workflows follow the logic of the desktop application:
+
+| Workflow | Command | Algorithms run |
+|----------|---------|----------------|
+| `run_elastic_limit` | `el1` | EL1 |
+| `run_elastic_limit_hms` | `el2` | EL2. If the LMS has fully yielded at the EL2 shear, the HMS cannot reach that limit without redistribution: EL1 and PLCAP then follow, with PLCAP in HMS-limit mode |
+| `run_plastic_capacity` | `plcap` | EL1, then PLCAP from the elastic limit upwards |
+| `run_given_forces` | `given-forces` | EL1 at `M/V = Med / Ved`. If `Ved` equals the elastic limit, the EL1 result is reported. Above it, PLCAP checks the capacity: if `Ved` reaches the capacity with redistribution, the PLCAP result is reported with a warning. Otherwise Given Forces runs |
+
+Each workflow returns a `WorkflowResult` with the final `result`, the `reported_mode`, the `algorithms_run`, any `warnings`, and the intermediate `el1` and `el2` results:
+
+```python
+from enhanced_rsm import run_elastic_limit_hms
+
+wf = run_elastic_limit_hms(h=449.8, h_o=337.35, b_f=152.4, t_w=7.6,
+                           t_f=10.9, r=10.2, f_y=355, M_V_Ratio=2.333)
+
+print(wf.algorithms_run)           # ('el2', 'el1', 'plcap')
+print(wf.reported_mode)            # 'plcap_hms_limit'
+print(wf.result.V_ed_pl_RE)        # 93.0 kN
+print(wf.result.stop_criterion)    # 'Elastic Limit 2.'
+```
+
+Every workflow takes an optional `a_b_ratio`; when given, the elliptical implementations are used.
+
 ### Shared arguments
 
 Every mode takes the section geometry and material:
@@ -108,14 +167,17 @@ Every mode takes the section geometry and material:
 | `--tf` | flange thickness | mm |
 | `--r` | root radius | mm |
 | `--fy` | yield strength | MPa |
+| `--ab` | elliptical opening only: ratio of horizontal to vertical axis | – |
 
-Plus two output options: `--output FILE` writes the full results to JSON, and `--stresses` prints the edge-stress distribution.
+Plus three output options: `--output FILE` writes the full results to JSON, `--stresses` prints the edge-stress distribution, and `--plot [FILE]` plots it (on screen, or saved to `FILE`; requires matplotlib).
 
 ### Mode-specific arguments
 
 `el1`, `el2`, `plcap` take `--mv`, the moment-to-shear ratio at the opening centre-line (m). `el2` and `plcap` also accept `--max-n` (default 20), the upper bound of the plasticity strain factor grid — raising it is not normally necessary, since values beyond full plasticity are not physically meaningful.
 
-`given-forces` takes `--ved` (applied shear, kN) and `--med` (applied moment, kNm), and optionally `--ved-el1` (the elastic limit in kN, computed automatically if omitted).
+`given-forces` takes `--ved` (applied shear, kN) and `--med` (applied moment, kNm).
+
+`el2`, `plcap` and `given-forces` run the [complete workflows](#complete-workflows) by default. Add `--standalone` to run the single algorithm only; with it, `given-forces` also accepts `--ved-el1` (the elastic limit in kN, computed automatically if omitted).
 
 ### Examples
 
@@ -130,6 +192,12 @@ enhanced-rsm el2 $SECTION --mv 2.333
 
 # State of the opening at 100 kN / 133 kNm, saved to JSON
 enhanced-rsm given-forces $SECTION --ved 100 --med 133 --output state.json
+
+# Plastic capacity of an elliptical opening (a/b = 1.5), with the plot saved
+enhanced-rsm plcap $SECTION --mv 1.333 --ab 1.5 --plot plcap.png
+
+# EL2 on its own, without the redistribution that follows
+enhanced-rsm el2 $SECTION --mv 2.333 --standalone
 ```
 
 ---
@@ -144,7 +212,9 @@ Second, the perimeter of an ellipse has no closed-form expression, so points can
 
 Consequently the critical location is reported as a point index (0 at the vertical centre-line to 90 at the horizontal) together with its coordinates on the perimeter, rather than as an angle.
 
-The elliptical modes are currently available through the Python API. Each takes an additional `a_b_ratio` argument, the ratio of the horizontal to the vertical axis of the opening, where `h_o` is the vertical axis:
+Each elliptical mode takes an additional `a_b_ratio` argument, the ratio of the horizontal to the vertical axis of the opening, where `h_o` is the vertical axis. From the command line, use `--ab`:
+
+> **Scope: horizontal ellipses only (`a_b_ratio` ≥ 1).** The elliptical implementation has been tested and validated for horizontal ellipses, where *Vierendeel* bending may govern failure. Vertical ellipses (`a_b_ratio` < 1) are outside the scope of this software and their results should not be used.
 
 ```python
 from enhanced_rsm import run_mode_el1_elliptical
@@ -158,9 +228,39 @@ print(result.point_critical_Q1)    # 22
 print(result.coords_critical_Q1)   # (-81.1, 159.8) mm from the opening centre
 ```
 
-The corresponding functions are `run_mode_el1_elliptical`, `run_mode_el2_elliptical`, `run_mode_plcap_elliptical` and `run_mode_given_forces_elliptical`. For plotting, `perimeter_coordinates_360(props)` returns the perimeter coordinates matching the edge-stress distribution index for index, and `point_coordinates(props, index, quadrant)` gives the location of a single point.
+The corresponding functions are `run_mode_el1_elliptical`, `run_mode_el2_elliptical`, `run_mode_plcap_elliptical` and `run_mode_given_forces_elliptical`. Every elliptical result carries the coordinates of its critical points (`coords_*`, in mm from the opening centre) and the perimeter coordinates `x_360` and `y_360`, which match the edge-stress distribution index for index. `point_coordinates(props, index, quadrant)` gives the location of any single point.
 
 Setting `a_b_ratio = 1` describes a circle, and in that case the elliptical implementation reproduces the circular one exactly. Because the two are written independently — one discretising by equal angles, the other by equal arc length — that agreement is a genuine check on both, and it is asserted by the test suite.
+
+---
+
+## Plotting edge stresses
+
+`plot_edge_stress` plots the edge-stress distribution of any result, or of a workflow. It needs matplotlib, which is an optional dependency:
+
+```bash
+pip install -e ".[plot]"
+```
+
+```python
+from enhanced_rsm import run_plastic_capacity, plot_edge_stress
+
+section = dict(h=449.8, h_o=337.35, b_f=152.4, t_w=7.6, t_f=10.9, r=10.2, f_y=355)
+
+ax = plot_edge_stress(run_plastic_capacity(**section, M_V_Ratio=1.333), f_y=355)
+ax.figure.savefig("circular.png")
+
+ax = plot_edge_stress(run_plastic_capacity(**section, M_V_Ratio=1.333, a_b_ratio=1.5), f_y=355)
+ax.figure.savefig("elliptical.png")
+```
+
+For a circular opening the stress is plotted against the position around the edge. The position starts on the horizontal axis on the LMS side and runs through Q1, Q2, Q3 and Q4. Plastic-capacity results show the distribution without redistribution (orange) and with it (purple).
+
+![Edge stress around a circular opening](docs/images/edge_stress_circular.png)
+
+For an elliptical opening each stress is drawn as a stem at its position on the perimeter, so the shape of the opening is kept. The 3D view can be rotated with the mouse when the plot is shown in an interactive window: `plot_edge_stress(..., show=True)`, `--plot` without a file name, or `%matplotlib widget` in Jupyter (which needs `pip install ipympl`). The starting view is set with `azim` and `elev` (default −45° and 22.5°), and can be changed later with `ax.view_init(azim=..., elev=...)`:
+
+![Edge stress around an elliptical opening](docs/images/edge_stress_elliptical.png)
 
 ---
 
@@ -234,10 +334,19 @@ source .venv/bin/activate          # Windows: .venv\Scripts\activate
 pip install -e ".[dev]"            # runtime + testing dependencies
 ```
 
-The `[dev]` extra adds `pytest`, which is not required to run an analysis and is
-therefore kept out of `requirements.txt`. Runtime dependencies (NumPy, SciPy)
-are pinned in `requirements.txt` and declared in `pyproject.toml`; the testing
-dependency is declared in `pyproject.toml` under `[project.optional-dependencies]`.
+With uv, the equivalent is:
+
+```bash
+uv venv
+uv pip install -e ".[dev]"
+```
+
+The `[dev]` extra adds `pytest` and `matplotlib` (for the plotting test), which are
+not required to run an analysis and are therefore kept out of `requirements.txt`.
+Runtime dependencies (NumPy, SciPy) are pinned in `requirements.txt` and declared
+in `pyproject.toml`; the optional dependencies are declared in `pyproject.toml`
+under `[project.optional-dependencies]` (`[plot]` for matplotlib alone, `[dev]`
+for development).
 
 Run the tests with:
 

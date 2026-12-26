@@ -9,6 +9,12 @@ redistributed to the higher moment side (HMS) until one of two stop criteria is
 met: the HMS reaches full plasticity, or the redistributed moment exceeds the
 Tee's plastic bending resistance at the opening centre-line.
 
+When ``Ved_EL2`` is supplied the sweep runs in HMS-limit mode: a third stop
+criterion ends it as soon as the HMS starts to yield after redistribution.
+This is the run the Elastic Limit (HMS) workflow falls back on when the LMS
+has already fully yielded at the HMS elastic limit (see
+:mod:`enhanced_rsm.workflow`).
+
 The numerical kernels are imported from :mod:`enhanced_rsm.core`; the Tee
 resistance used for the second stop criterion comes from
 :mod:`enhanced_rsm.tee_bending_resistance`. The starting shear (elastic limit) is obtained
@@ -68,7 +74,13 @@ class PLCAPResult(NamedTuple):
         Higher moment side state after redistribution.
     s_edge_360, s_edge_360_RE : numpy.ndarray
         Edge-stress distributions around the opening (MPa, clipped to +/- f_y),
-        without and with redistribution.
+        without and with redistribution. In HMS-limit mode the
+        redistributed distribution is evaluated at ``Ved_EL2``.
+    M_T_Rd : float or None
+        Reduced plastic bending resistance of the Tee at the opening
+        centre-line, at the last valid redistribution step (kNm).
+    redistribution_utilisation : float or None
+        ``DM_T / M_T_Rd`` at that step.
     """
 
     duration: float
@@ -90,6 +102,8 @@ class PLCAPResult(NamedTuple):
     n_HMS_RE: Optional[float]
     s_edge_360: np.ndarray
     s_edge_360_RE: np.ndarray
+    M_T_Rd: Optional[float] = None
+    redistribution_utilisation: Optional[float] = None
 
 
 def _make_initial_state():
@@ -117,6 +131,8 @@ def _make_initial_state():
         "max_n_idx_HMS_RE": None,
         "max_n_HMS_RE": None,
         "redistribution_stop_criterion": None,
+        "M_T_Rd": None,
+        "redistribution_utilisation": None,
     }
 
 
@@ -188,11 +204,16 @@ def _perform_enhanced_rsm(sector, N_Q, Ved, N_T, props, n_expanded, n_values,
 
 
 def _compute_tee_max_capacity(LMS_sector, HMS_sector, state, Ved, N_T, N_Q_map,
-                              props, n_expanded, n_values, M_V_Ratio):
+                              props, n_expanded, n_values, M_V_Ratio,
+                              stop_at_hms_yield=False):
     """Advance one Tee (an LMS/HMS pair) by one load step, with redistribution.
 
     Mutates ``state`` in place and returns ``(status, stop_criterion, state)``
     where ``status`` is ``'continue'`` or ``'stop'``.
+
+    With ``stop_at_hms_yield`` set, a third stop criterion applies: the step
+    is kept as the last valid state and the sweep stops as soon as the HMS
+    shows any plasticity after redistribution (the HMS elastic limit).
     """
     # --- Lower moment side ---
     (LMS_M_Rd_tot, LMS_M_Ed, _, LMS_critical_theta_info, _,
@@ -263,6 +284,13 @@ def _compute_tee_max_capacity(LMS_sector, HMS_sector, state, Ved, N_T, N_Q_map,
             state["max_n_HMS_RE"] = n_values[max_n_idx]
             state["max_redistribution"] = max_DM_T
             state["critical_Ved_RE"] = Ved
+            state["M_T_Rd"] = M_T_Rd
+            state["redistribution_utilisation"] = max_DM_T / M_T_Rd if M_T_Rd else None
+
+            # Stop criterion 3 (HMS-limit mode only): the HMS starts to yield.
+            if stop_at_hms_yield and max_pl_ratio > 0.0:
+                state["redistribution_stop_criterion"] = "Elastic Limit 2."
+                return "stop", state["redistribution_stop_criterion"], state
 
     return "continue", None, state
 
@@ -303,7 +331,8 @@ def _edge_stress_360(Ved_value, props, M_V_Ratio, clip=True):
     return s_edge_360
 
 
-def run_mode_plcap(h, h_o, b_f, t_w, t_f, r, f_y, M_V_Ratio, max_n=20, min_Ved=None):
+def run_mode_plcap(h, h_o, b_f, t_w, t_f, r, f_y, M_V_Ratio, max_n=20, min_Ved=None,
+                   Ved_EL2=None):
     """Run a PLCAP (plastic capacity) analysis.
 
     Parameters
@@ -318,6 +347,11 @@ def run_mode_plcap(h, h_o, b_f, t_w, t_f, r, f_y, M_V_Ratio, max_n=20, min_Ved=N
     min_Ved : float, optional
         Starting shear for the sweep (N). If omitted, the elastic limit from an
         EL1 analysis is used.
+    Ved_EL2 : float, optional
+        HMS elastic-limit shear from EL2 (N). Supplying it switches on
+        HMS-limit mode: the sweep also stops when the HMS starts to yield
+        after redistribution, and the redistributed stresses are evaluated
+        at this shear, as in the desktop application.
 
     Returns
     -------
@@ -338,6 +372,8 @@ def run_mode_plcap(h, h_o, b_f, t_w, t_f, r, f_y, M_V_Ratio, max_n=20, min_Ved=N
     UT_state = _make_initial_state()   # Upper Tee: Q1 (LMS), Q2 (HMS)
     BT_state = _make_initial_state()   # Bottom Tee: Q4 (LMS), Q3 (HMS)
 
+    hms_limit_mode = Ved_EL2 is not None
+
     Ved = min_Ved
     V_Rd_N = np.floor(V_Rd) * 1e3      # sweep bound (N)
 
@@ -350,13 +386,15 @@ def run_mode_plcap(h, h_o, b_f, t_w, t_f, r, f_y, M_V_Ratio, max_n=20, min_Ved=N
 
         # Upper Tee first, so the critical plane is found on the LMS.
         status_UT, _, _ = _compute_tee_max_capacity(
-            1, 2, UT_state, Ved, N_T, N_Q_map, props, n_expanded, n_values, M_V_Ratio
+            1, 2, UT_state, Ved, N_T, N_Q_map, props, n_expanded, n_values, M_V_Ratio,
+            stop_at_hms_yield=hms_limit_mode,
         )
         if status_UT == "stop":
             break
 
         status_BT, _, _ = _compute_tee_max_capacity(
-            4, 3, BT_state, Ved, N_T, N_Q_map, props, n_expanded, n_values, M_V_Ratio
+            4, 3, BT_state, Ved, N_T, N_Q_map, props, n_expanded, n_values, M_V_Ratio,
+            stop_at_hms_yield=hms_limit_mode,
         )
         if status_BT == "stop":
             break
@@ -388,12 +426,11 @@ def run_mode_plcap(h, h_o, b_f, t_w, t_f, r, f_y, M_V_Ratio, max_n=20, min_Ved=N
 
     # Edge stresses without and with redistribution.
     s_edge_360 = _edge_stress_360(critical_Ved, props, M_V_Ratio)
-    s_edge_360_RE = _edge_stress_360(critical_Ved_RE, props, M_V_Ratio)
+    Ved_stress_RE = Ved_EL2 if hms_limit_mode else critical_Ved_RE
+    s_edge_360_RE = _edge_stress_360(Ved_stress_RE, props, M_V_Ratio)
 
-    # Fallbacks if a critical angle was not established through plasticity.
+    # Always set: the critical plane is recorded together with critical_Ved.
     theta_LMS = UT_state["critical_theta"]
-    if not theta_LMS:
-        theta_LMS = int(np.argmax(np.abs(s_edge_360)))
 
     DM_T = UT_state["max_redistribution"]
 
@@ -417,6 +454,8 @@ def run_mode_plcap(h, h_o, b_f, t_w, t_f, r, f_y, M_V_Ratio, max_n=20, min_Ved=N
         n_HMS_RE=UT_state["max_n_HMS_RE"],
         s_edge_360=s_edge_360,
         s_edge_360_RE=s_edge_360_RE,
+        M_T_Rd=(UT_state["M_T_Rd"] / 1e6) if UT_state["M_T_Rd"] is not None else None,
+        redistribution_utilisation=UT_state["redistribution_utilisation"],
     )
 
 
@@ -437,6 +476,9 @@ if __name__ == "__main__":
     print(f"    V_ed = {result.V_ed_pl_RE:.0f} kN   M_ed = {result.M_ed_pl_RE:.0f} kNm   (+{result.V_increase_pct:.1f}%)")
     if result.DM_T is not None:
         print(f"    DM_T = {result.DM_T:.2f} kNm")
+    if result.M_T_Rd is not None:
+        print(f"    M_T_Rd = {result.M_T_Rd:.2f} kNm   "
+              f"(utilisation {result.redistribution_utilisation:.2f})")
     if result.theta_HMS_RE is not None:
         print(f"    HMS  theta={result.theta_HMS_RE} deg  pl_ratio={result.pl_ratio_HMS_RE:.1f}%  n={result.n_HMS_RE:.2f}")
     if result.stop_criterion:

@@ -1,3 +1,6 @@
+# Copyright (C) 2026 Georgios Psyrras
+# SPDX-License-Identifier: GPL-3.0-or-later
+
 """
 Mode-level equivalence of the circular and elliptical implementations.
 

@@ -1,3 +1,6 @@
+# Copyright (C) 2026 Georgios Psyrras
+# SPDX-License-Identifier: GPL-3.0-or-later
+
 """
 Enhanced RSM — Elastic Limit Mode - HMS (EL2).
 

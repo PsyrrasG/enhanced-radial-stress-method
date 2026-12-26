@@ -1,3 +1,6 @@
+# Copyright (C) 2026 Georgios Psyrras
+# SPDX-License-Identifier: GPL-3.0-or-later
+
 """
 Tests of the v1.1.0 additions: the complete workflows, the HMS-limit mode of the
 plastic-capacity analysis, the Tee resistance outputs, the elliptical
@@ -177,6 +180,13 @@ def test_elliptical_coordinates():
     assert el2.coords_critical_Q3[1] < 0 and el2.coords_critical_Q4[1] < 0
     # The perimeter arrays align with the stress array.
     assert plcap.x_360.shape == plcap.y_360.shape == plcap.s_edge_360.shape
+
+
+# --- Horizontal ellipses only --------------------------------------------
+
+def test_vertical_ellipses_rejected():
+    with pytest.raises(ValueError, match="horizontal"):
+        run_elastic_limit(**SECTION, M_V_Ratio=1.333, a_b_ratio=0.9)
 
 
 # --- Plotting -------------------------------------------------------------

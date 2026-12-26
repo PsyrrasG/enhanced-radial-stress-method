@@ -77,6 +77,13 @@ class GivenForcesResult(NamedTuple):
     s_edge_360 : numpy.ndarray
         Edge-stress distribution around the opening (MPa). Clipped to +/- f_y in
         the plastic branch; unclipped in the elastic branch.
+    M_T_Rd : float or None
+        Reduced plastic bending resistance of the Tee at the opening
+        centre-line at these forces (kNm). ``None`` when no redistribution
+        occurred.
+    redistribution_utilisation : float or None
+        ``DM_T / M_T_Rd``. Above 1 the redistribution exceeds the Tee's
+        resistance (see ``exceeds_tee_resistance``).
     """
 
     duration: float
@@ -98,6 +105,8 @@ class GivenForcesResult(NamedTuple):
     total_failure: bool
     exceeds_tee_resistance: bool
     s_edge_360: np.ndarray
+    M_T_Rd: Optional[float] = None
+    redistribution_utilisation: Optional[float] = None
 
 
 def _make_initial_state():
@@ -116,6 +125,8 @@ def _make_initial_state():
         "n_HMS_RE": None,
         "total_failure": False,
         "exceeds_tee_resistance": False,
+        "M_T_Rd": None,
+        "redistribution_utilisation": None,
     }
 
 
@@ -213,6 +224,8 @@ def _compute_tee_state(LMS_sector, HMS_sector, state, Ved, N_T, N_Q_map, props,
                 state["exceeds_tee_resistance"] = True
 
             state["redistribution"] = True
+            state["M_T_Rd"] = M_T_Rd
+            state["redistribution_utilisation"] = max_DM_T / M_T_Rd if M_T_Rd else None
             state["DM_T"] = float(max_DM_T)
             state["theta_HMS_RE"] = max_theta
             state["pl_ratio_HMS_RE"] = float(HMS_pl_ratio_converged[max_theta])
@@ -342,6 +355,8 @@ def run_mode_given_forces(h, h_o, b_f, t_w, t_f, r, f_y, Ved, Med,
         total_failure=UT_state["total_failure"],
         exceeds_tee_resistance=UT_state["exceeds_tee_resistance"],
         s_edge_360=s_edge_360,
+        M_T_Rd=(UT_state["M_T_Rd"] / 1e6) if UT_state["M_T_Rd"] is not None else None,
+        redistribution_utilisation=UT_state["redistribution_utilisation"],
     )
 
 
@@ -366,7 +381,8 @@ if __name__ == "__main__":
                 print(f"  HMS  theta={result.theta_HMS} deg  (still elastic)")
             print(f"  redistribution: {result.redistribution}")
             if result.redistribution:
-                print(f"    DM_T = {result.DM_T:.2f} kNm")
+                print(f"    DM_T = {result.DM_T:.2f} kNm   M_T_Rd = {result.M_T_Rd:.2f} kNm   "
+                      f"(utilisation {result.redistribution_utilisation:.2f})")
                 print(f"    HMS after: theta={result.theta_HMS_RE} deg  "
                       f"pl_ratio={result.pl_ratio_HMS_RE:.2f}%  n={result.n_HMS_RE:.2f}")
             if result.total_failure:

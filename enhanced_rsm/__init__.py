@@ -22,6 +22,13 @@ the geometry-independent numerics. The elliptical modes carry an ``_elliptical``
 suffix and take an additional ``a_b_ratio`` argument; at ``a_b_ratio = 1`` they
 reproduce the circular results exactly, which is verified by the test suite.
 
+The modes can also be run as complete workflows (``enhanced_rsm.workflow``),
+which chain them as a design check does: for example, the HMS elastic limit
+continues with moment redistribution when the LMS has already fully yielded,
+and given forces beyond the plastic capacity are reported with a warning.
+``enhanced_rsm.plotting.plot_edge_stress`` plots the edge-stress distribution
+of any result (requires matplotlib).
+
 Example
 -------
 >>> from enhanced_rsm import run_mode_el1
@@ -31,7 +38,7 @@ Example
 78
 """
 
-__version__ = "1.0.0"
+__version__ = "1.1.0"
 
 from .core import (
     THETAS,
@@ -67,6 +74,14 @@ from .given_forces_elliptical import (
 from .el2 import run_mode_el2, EL2Result
 from .plcap import run_mode_plcap, PLCAPResult
 from .given_forces import run_mode_given_forces, GivenForcesResult
+from .workflow import (
+    WorkflowResult,
+    run_elastic_limit,
+    run_elastic_limit_hms,
+    run_plastic_capacity,
+    run_given_forces,
+)
+from .plotting import plot_edge_stress
 
 __all__ = [
     "__version__",
@@ -80,6 +95,11 @@ __all__ = [
     "run_mode_el2_elliptical", "EL2EllipticalResult",
     "run_mode_plcap_elliptical", "PLCAPEllipticalResult",
     "run_mode_given_forces_elliptical", "GivenForcesEllipticalResult",
+    # Complete workflows
+    "WorkflowResult", "run_elastic_limit", "run_elastic_limit_hms",
+    "run_plastic_capacity", "run_given_forces",
+    # Plotting (requires matplotlib)
+    "plot_edge_stress",
     # Elliptical numerical core
     "NPOINTS", "EllipticalSectionProperties",
     "build_elliptical_section_properties", "perimeter_coordinates_360",

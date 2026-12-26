@@ -7,7 +7,7 @@ type: software
 authors:
   - given-names: "Georgios"
     family-names: "Psyrras"
-    email: "giorgos.psyrras@city.ac.uk"
+    email: "georgepsyrras@gmail.com"
     affiliation: "City St George's, University of London"
 repository-code: "https://github.com/PsyrrasG/enhanced-radial-stress-method"
 abstract: >-
@@ -26,5 +26,5 @@ keywords:
   - Vierendeel bending
   - Eurocode 3
 # No SPDX licence identifier while the code is all-rights-reserved.
-version: "1.0.0"
-date-released: "2026-07-23"
+version: "1.1.0"
+date-released: "2026-12-26"

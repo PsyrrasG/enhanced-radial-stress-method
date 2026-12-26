@@ -20,7 +20,7 @@ obtained from :mod:`enhanced_rsm.el1_elliptical` unless supplied explicitly.
 """
 
 import time
-from typing import NamedTuple, Optional
+from typing import NamedTuple, Optional, Tuple
 
 import numpy as np
 
@@ -34,6 +34,8 @@ from .core_elliptical import (
     compute_elastic_stress,
     find_optimal_r,
     redistribute_moment,
+    point_coordinates,
+    perimeter_coordinates_360,
 )
 from .tee_bending_resistance import analyze_circular_opening
 from .el1_elliptical import run_mode_el1_elliptical
@@ -77,6 +79,23 @@ class GivenForcesEllipticalResult(NamedTuple):
     s_edge_360 : numpy.ndarray
         Edge-stress distribution around the opening (MPa). Clipped to +/- f_y in
         the plastic branch; unclipped in the elastic branch.
+    M_T_Rd : float or None
+        Reduced plastic bending resistance of the Tee at the opening
+        centre-line at these forces (kNm). ``None`` when no redistribution
+        occurred.
+    redistribution_utilisation : float or None
+        ``DM_T / M_T_Rd``. Above 1 the redistribution exceeds the Tee's
+        resistance (see ``exceeds_tee_resistance``).
+    a_b_ratio : float or None
+        Ratio of the horizontal to the vertical axis of the opening.
+    ellipse_type : str or None
+        ``'Horizontal'`` or ``'Vertical'``, according to which axis is longer.
+    coords_LMS, coords_HMS, coords_HMS_RE : tuple of float or None
+        Coordinates ``(x, y)`` of ``point_LMS`` (in Q1), ``point_HMS`` and
+        ``point_HMS_RE`` (in Q2), in mm from the centre of the opening.
+    x_360, y_360 : numpy.ndarray or None
+        Perimeter coordinates matching ``s_edge_360`` index for index (mm from
+        the centre of the opening).
     """
 
     duration: float
@@ -98,6 +117,15 @@ class GivenForcesEllipticalResult(NamedTuple):
     total_failure: bool
     exceeds_tee_resistance: bool
     s_edge_360: np.ndarray
+    M_T_Rd: Optional[float] = None
+    redistribution_utilisation: Optional[float] = None
+    a_b_ratio: Optional[float] = None
+    ellipse_type: Optional[str] = None
+    coords_LMS: Optional[Tuple[float, float]] = None
+    coords_HMS: Optional[Tuple[float, float]] = None
+    coords_HMS_RE: Optional[Tuple[float, float]] = None
+    x_360: Optional[np.ndarray] = None
+    y_360: Optional[np.ndarray] = None
 
 
 def _make_initial_state():
@@ -116,6 +144,8 @@ def _make_initial_state():
         "n_HMS_RE": None,
         "total_failure": False,
         "exceeds_tee_resistance": False,
+        "M_T_Rd": None,
+        "redistribution_utilisation": None,
     }
 
 
@@ -213,6 +243,8 @@ def _compute_tee_state(LMS_sector, HMS_sector, state, Ved, N_T, N_Q_map, props,
                 state["exceeds_tee_resistance"] = True
 
             state["redistribution"] = True
+            state["M_T_Rd"] = M_T_Rd
+            state["redistribution_utilisation"] = max_DM_T / M_T_Rd if M_T_Rd else None
             state["DM_T"] = float(max_DM_T)
             state["point_HMS_RE"] = max_point
             state["pl_ratio_HMS_RE"] = float(HMS_pl_ratio_converged[max_point])
@@ -296,6 +328,12 @@ def run_mode_given_forces_elliptical(h, h_o, a_b_ratio, b_f, t_w, t_f, r, f_y, V
             point_HMS_RE=None, pl_ratio_HMS_RE=None, n_HMS_RE=None,
             total_failure=False, exceeds_tee_resistance=False,
             s_edge_360=s_edge_360,
+            a_b_ratio=a_b_ratio,
+            ellipse_type=props.ellipse_type,
+            coords_LMS=point_coordinates(props, int(np.argmax(np.abs(s_edge[1]))), 1),
+            coords_HMS=point_coordinates(props, int(np.argmax(np.abs(s_edge[2]))), 2),
+            x_360=perimeter_coordinates_360(props)[0],
+            y_360=perimeter_coordinates_360(props)[1],
         )
 
     # --- Elasto-plastic branch -------------------------------------------
@@ -351,6 +389,16 @@ def run_mode_given_forces_elliptical(h, h_o, a_b_ratio, b_f, t_w, t_f, r, f_y, V
         total_failure=UT_state["total_failure"],
         exceeds_tee_resistance=UT_state["exceeds_tee_resistance"],
         s_edge_360=s_edge_360,
+        M_T_Rd=(UT_state["M_T_Rd"] / 1e6) if UT_state["M_T_Rd"] is not None else None,
+        redistribution_utilisation=UT_state["redistribution_utilisation"],
+        a_b_ratio=a_b_ratio,
+        ellipse_type=props.ellipse_type,
+        coords_LMS=point_coordinates(props, point_LMS, 1),
+        coords_HMS=point_coordinates(props, point_HMS, 2),
+        coords_HMS_RE=(None if UT_state["point_HMS_RE"] is None
+                       else point_coordinates(props, UT_state["point_HMS_RE"], 2)),
+        x_360=perimeter_coordinates_360(props)[0],
+        y_360=perimeter_coordinates_360(props)[1],
     )
 
 
@@ -378,7 +426,8 @@ if __name__ == "__main__":
                 print(f"  HMS  point={result.point_HMS}  (still elastic)")
             print(f"  redistribution: {result.redistribution}")
             if result.redistribution:
-                print(f"    DM_T = {result.DM_T:.2f} kNm")
+                print(f"    DM_T = {result.DM_T:.2f} kNm   M_T_Rd = {result.M_T_Rd:.2f} kNm   "
+                      f"(utilisation {result.redistribution_utilisation:.2f})")
                 print(f"    HMS after: point={result.point_HMS_RE}  "
                       f"pl_ratio={result.pl_ratio_HMS_RE:.2f}%  n={result.n_HMS_RE:.2f}")
             if result.total_failure:

@@ -1,3 +1,6 @@
+# Copyright (C) 2026 Georgios Psyrras
+# SPDX-License-Identifier: GPL-3.0-or-later
+
 """
 Enhanced RSM — Mode EL2 (Elastic Limit, higher moment side).
 

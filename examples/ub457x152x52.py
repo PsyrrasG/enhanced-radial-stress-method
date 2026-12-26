@@ -1,3 +1,6 @@
+# Copyright (C) 2026 Georgios Psyrras
+# SPDX-License-Identifier: GPL-3.0-or-later
+
 """
 Worked example: UB 457x152x52, S355, circular opening of 75 per cent of the
 section depth, at a moment-to-shear ratio of 1.333 m.

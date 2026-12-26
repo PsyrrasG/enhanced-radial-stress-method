@@ -25,6 +25,6 @@ keywords:
   - Enhanced Radial Stress Method
   - Vierendeel bending
   - Eurocode 3
-# No SPDX licence identifier while the code is all-rights-reserved.
-version: "1.1.0"
+license: GPL-3.0-or-later
+version: "1.1.1"
 date-released: "2026-12-26"

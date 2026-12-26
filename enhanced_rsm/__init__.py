@@ -1,3 +1,6 @@
+# Copyright (C) 2026 Georgios Psyrras
+# SPDX-License-Identifier: GPL-3.0-or-later
+
 """
 Enhanced Radial Stress Method (RSM) for perforated steel beams.
 
@@ -38,7 +41,7 @@ Example
 78
 """
 
-__version__ = "1.1.0"
+__version__ = "1.1.1"
 
 from .core import (
     THETAS,

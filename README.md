@@ -16,6 +16,12 @@ This package implements that method as a small, dependency-light Python library 
 
 ---
 
+## What's new in v1.1.1
+
+- **Open-source licence.** The code is now released under the GNU General Public License v3.0 or later (see [Licence](#licence)).
+- **Vertical ellipses rejected.** Elliptical analyses with `a_b_ratio` < 1 now stop with a clear error, as they are outside the validated scope.
+
+
 ## What's new in v1.1.0
 
 Version 1.1.0 adds the workflow logic of the desktop application, so that the analyses can be chained as a design check would chain them. The `run_mode_*` functions keep their v1.0.0 signatures and results (apart from the fix below); the new outputs are extra fields at the end of the result tuples. On the command line, `el2`, `plcap` and `given-forces` now run the complete workflows by default.
@@ -60,7 +66,7 @@ uv pip install -e .
 To try the command without cloning or installing anything, uv can run it straight from GitHub:
 
 ```bash
-uvx --from git+https://github.com/PsyrrasG/enhanced-radial-stress-method@v1.1.0 enhanced-rsm --help
+uvx --from git+https://github.com/PsyrrasG/enhanced-radial-stress-method@v1.1.1 enhanced-rsm --help
 ```
 
 A `Dockerfile` is also provided if you want a fully reproducible environment:
@@ -214,7 +220,7 @@ Consequently the critical location is reported as a point index (0 at the vertic
 
 Each elliptical mode takes an additional `a_b_ratio` argument, the ratio of the horizontal to the vertical axis of the opening, where `h_o` is the vertical axis. From the command line, use `--ab`:
 
-> **Scope: horizontal ellipses only (`a_b_ratio` ≥ 1).** The elliptical implementation has been tested and validated for horizontal ellipses, where *Vierendeel* bending may govern failure. Vertical ellipses (`a_b_ratio` < 1) are outside the scope of this software and their results should not be used.
+> **Scope: horizontal ellipses only (`a_b_ratio` ≥ 1).** The elliptical implementation has been tested and validated for horizontal ellipses, where *Vierendeel* bending may govern failure. Vertical ellipses (`a_b_ratio` < 1) are outside the scope of this software and are rejected with an error.
 
 ```python
 from enhanced_rsm import run_mode_el1_elliptical
@@ -372,16 +378,11 @@ If you use this software in published work, please cite both the software and th
 
 ## Licence
 
-**All rights reserved** for the time being — see [`LICENSE`](LICENSE).
+Copyright © 2026 Georgios Psyrras.
 
-This repository is public so that supervisors, examiners and reviewers can
-inspect the code behind the results reported in the accompanying thesis and
-papers. You are welcome to read and download it for that purpose, but it is not
-yet licensed for use, modification or redistribution.
+This program is free software: you can redistribute it and/or modify it under the terms of the GNU General Public License as published by the Free Software Foundation, either version 3 of the License, or (at your option) any later version. It is distributed in the hope that it will be useful, but WITHOUT ANY WARRANTY; without even the implied warranty of MERCHANTABILITY or FITNESS FOR A PARTICULAR PURPOSE. See [`LICENSE`](LICENSE) for the full terms.
 
-Following the successful defence of the thesis the code will be re-released
-under a permissive open-source licence. If you would like to use it before then,
-please get in touch.
+Versions up to and including v1.1.0 were published as all rights reserved.
 
 ---
 

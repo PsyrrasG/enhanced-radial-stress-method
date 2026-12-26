@@ -1,3 +1,6 @@
+# Copyright (C) 2026 Georgios Psyrras
+# SPDX-License-Identifier: GPL-3.0-or-later
+
 """
 Enhanced Radial Stress Method — numerical core for elliptical web openings.
 
@@ -282,8 +285,9 @@ def build_elliptical_section_properties(h, h_o, a_b_ratio, b_f, t_w, t_f, r, f_y
     h_o : float
         Opening height, the vertical axis of the ellipse (mm).
     a_b_ratio : float
-        Ratio of the horizontal to the vertical axis. A value of 1 gives a
-        circular opening.
+        Ratio of the horizontal to the vertical axis, 1 or greater. A value
+        of 1 gives a circular opening; vertical ellipses (below 1) are outside
+        the validated scope and are rejected.
     b_f : float
         Flange width (mm).
     t_w : float
@@ -306,8 +310,11 @@ def build_elliptical_section_properties(h, h_o, a_b_ratio, b_f, t_w, t_f, r, f_y
     max_Ved : float
         Upper bound of the trial-shear range (kN), ``floor(V_Rd)``.
     """
-    if a_b_ratio <= 0:
-        raise ValueError("'a_b_ratio' must be greater than zero.")
+    if a_b_ratio < 1:
+        raise ValueError(
+            "'a_b_ratio' must be 1 or greater: the method has been validated "
+            "for horizontal elliptical openings only."
+        )
 
     # Ellipse axes: h_o is the vertical axis, scaled by a_b_ratio horizontally.
     b_o = h_o

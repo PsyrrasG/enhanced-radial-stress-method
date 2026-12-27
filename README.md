@@ -368,7 +368,7 @@ pytest tests/ -q
 
 If you use this software in published work, please cite both the software and the method.
 
-**Software** – see `CITATION.cff`, or use the archived release DOI.
+**Software** – see `CITATION.cff`, or cite the archived release: [10.5281/zenodo.25671673](https://doi.org/10.5281/zenodo.25671673) (all versions). The version accompanying the PhD thesis is tagged `v1.0.0`.
 
 **Method** – References for the accompanying papers:
 
